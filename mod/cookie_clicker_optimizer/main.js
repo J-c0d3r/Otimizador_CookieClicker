@@ -4,13 +4,13 @@
 
     const MOD_ID = "cookie clicker optimizer";
     const FILE_NAME = "CookieClickerOptimizer"; // Native bridge appends .txt.
-    const INTERVAL_MS = 2000;
+    const INTERVAL_MS = 1000;
     let lastExport = 0;
     let errorReported = false;
 
     function collectSnapshot() {
         return {
-            schema_version: 1,
+            schema_version: 2,
             game_version: String(Game.version),
             exported_at_ms: Date.now(),
             cookies: Game.cookies,
@@ -22,7 +22,14 @@
                     name: building.name,
                     display_name: building.dname || building.name,
                     amount: building.amount,
-                    next_price: building.getPrice()
+                    next_price: building.getPrice(),
+                    // Same unlock rule used by the vanilla store (not affordability).
+                    unlocked: Game.cookiesEarned >= building.basePrice || building.bought > 0,
+                    // Match the tooltip exactly when owned; avoid 0/0 when unowned.
+                    current_cps_per_unit: (building.amount > 0
+                        ? building.storedTotalCps / building.amount
+                        : building.storedCps) * Game.globalCpsMult,
+                    current_total_cps: building.storedTotalCps * Game.globalCpsMult
                 };
             }),
             upgrades: Game.UpgradesInStore.map(function (upgrade) {
@@ -38,7 +45,8 @@
     }
 
     function exportSnapshot() {
-        if (!Game.ready) return;
+        // Wait for the game to recalculate its own caches; never recalculate ourselves.
+        if (!Game.ready || Game.recalculateGains) return;
         const now = Date.now();
         if (now >= lastExport && now - lastExport < INTERVAL_MS) return;
         lastExport = now;

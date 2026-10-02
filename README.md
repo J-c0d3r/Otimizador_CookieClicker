@@ -1,14 +1,16 @@
 # Cookie Clicker Optimizer
 
-Primeiro MVP para Windows 10 e **Cookie Clicker Steam 2.053**: coleta automática de dados
-e exibição no terminal. Sem digitar nomes, preços ou CPS manualmente.
+Otimizador inicial para Windows 10 e **Cookie Clicker Steam 2.053**: coleta automática
+e ranking de construções por `next_price / current_cps_per_unit`, menor primeiro.
+Sem digitar nomes, preços ou CPS manualmente.
 
 ```text
 Game → mod JavaScript → ponte nativa de arquivo → JSON → leitor Python
 ```
 
-Este MVP não calcula ΔCPS, eficiência ou ranking. Não usa Cookie Monster, OCR,
-interface gráfica ou automação de compras. Nenhum arquivo original do jogo precisa ser editado.
+O ranking usa a produção atual de uma unidade e destaca a construção mais eficiente.
+Não calcula ΔCPS nem ranqueia upgrades. Não usa Cookie Monster, OCR, interface gráfica,
+compra automática ou comparação de lotes. Nenhum arquivo original do jogo precisa ser editado.
 
 ## Requisitos
 
@@ -30,6 +32,8 @@ cookie_clicker_optimizer/
     paths.py                       descoberta da instalação Steam
     schema.py                      validação dos dados
     reader.py                      leitura, cache e detecção de dados antigos
+    optimizer.py                   cálculo puro de eficiência e ordenação
+    formatting.py                  números compactos e tempo humano
     display.py                     tabelas no terminal
 tests/                             testes em arquivos temporários e jogo simulado
 ```
@@ -66,6 +70,21 @@ O conteúdo é **JSON UTF-8**. A extensão `.txt` é imposta pela ponte nativa; 
 o arquivo para `.json`. A pasta `file_outputs` será criada pelo jogo se necessário.
 O mod usa `AllowSteamAchievs: 1`; as preferências de ativação são gerenciadas pelo próprio jogo.
 
+### Atualizar do MVP de leitura para o ranking
+
+O mod deste projeto agora é **versão 3 / protocolo 2** (exportação a cada 1 segundo).
+O MVP original usava protocolo 1.
+Antes de substituir os arquivos `info.txt` e `main.js` na pasta do mod
+instalado, apresente os dois caminhos acima e obtenha autorização para a substituição.
+Após a cópia autorizada, reinicie o jogo para carregar o novo JavaScript.
+
+Enquanto o mod antigo estiver instalado, o Python continua mostrando os dados, mas avisa
+que o ranking está indisponível. Não basta atualizar apenas o Python. Neste computador,
+a versão 2 foi instalada com autorização e validada na partida em 01/10/2026.
+A versão 3 está preparada no projeto e aguarda autorização para substituir novamente
+apenas os dois arquivos do mod instalado. O leitor atualizado funciona com o protocolo 2
+anterior, mas a exportação só passa a 1 segundo após instalar e carregar o novo mod.
+
 ## Executar o leitor
 
 Abra PowerShell na pasta deste projeto:
@@ -87,7 +106,7 @@ py -3 -m cookie_clicker_optimizer --file "E:\SteamLibrary\steamapps\common\Cooki
 Opções úteis:
 
 ```powershell
-py -3 -m cookie_clicker_optimizer --interval 2 --stale-after 10
+py -3 -m cookie_clicker_optimizer --interval 1 --stale-after 10
 py -3 -m cookie_clicker_optimizer --once
 py -3 -m cookie_clicker_optimizer --no-clear
 py -3 -m cookie_clicker_optimizer --help
@@ -98,18 +117,18 @@ para dados ausentes, inválidos ou antigos. `--no-clear` mantém o histórico no
 
 ## Dados e funcionamento
 
-O mod lê o objeto `Game` a cada aproximadamente 2 segundos pelo hook `logic` e envia uma
+O mod lê o objeto `Game` a cada aproximadamente 1 segundo pelo hook `logic` e envia uma
 mensagem `log to file` via `window.api.send`. Não requer acesso direto ao Node no renderer,
 servidor HTTP ou alterações em `start.js`/`preload.js`.
 
-O protocolo `schema_version: 1` inclui:
+O protocolo `schema_version: 2` inclui:
 
 | Campo | Conteúdo |
 | --- | --- |
 | `game_version`, `exported_at_ms` | Versão do jogo e timestamp Unix em milissegundos |
 | `cookies`, `cps` | `Game.cookies` e `Game.cookiesPs` |
 | `on_ascend` | Indica tela/animação de ascensão |
-| `buildings` | ID, nome interno, nome localizado, quantidade e preço da próxima unidade |
+| `buildings` | ID, nomes, quantidade, próximo preço, `unlocked`, `current_cps_per_unit` e `current_total_cps` |
 | `upgrades` | ID, nome interno, nome localizado, preço e categoria dos itens em `Game.UpgradesInStore` |
 
 Preços vêm de `getPrice()`, incluindo os descontos já aplicados pelo jogo. Upgrades na
@@ -117,10 +136,67 @@ loja incluem itens ainda caros demais para o saldo atual; disponibilidade não s
 que você pode pagar. A lista acompanha `Game.UpgradesInStore`, inclusive categorias especiais.
 O preço das construções é sempre de **uma unidade**, independentemente do modo 10/100 da loja.
 
+## Produção por unidade e eficiência
+
+O tooltip de produção do próprio jogo usa:
+
+```text
+CPS/unidade = (storedTotalCps / amount) × Game.globalCpsMult
+CPS total do tipo = storedTotalCps × Game.globalCpsMult
+```
+
+O mod segue essas fórmulas. Com quantidade zero, usa `storedCps × Game.globalCpsMult`
+por unidade e total zero; o tooltip não exibe produção por unidade nesse caso.
+`storedCps` sozinho é insuficiente porque não inclui o multiplicador global. Leia a
+[verificação do código local](docs/CPS_PER_UNIT.md) para os detalhes e linhas consultadas.
+
+A tabela ordena `próximo preço / CPS por unidade` e destaca o menor índice. Inclui todas
+as construções desbloqueadas com preço e CPS positivos e índice finito, mesmo sem saldo suficiente
+ou com quantidade zero. Exclui bloqueadas e sinaliza quantas ficaram fora do ranking.
+Empates são ordenados por ID e indicados no destaque. A tabela é refeita a cada leitura.
+
+O índice tem unidade de segundos e usa buffs atuais; não é retorno marginal por ΔCPS,
+não inclui efeitos de uma compra sobre outras construções e não considera tempo para
+juntar cookies. Upgrades permanecem apenas na listagem informativa já existente.
+Durante ascensão, o ranking é suspenso. Dados antigos ou em cache também suspendem a
+recomendação, com aviso explícito. A leitura ocorre a cada 1 segundo por padrão; o limite
+de idade permanece em 10 segundos, ajustável com `--stale-after`.
+
 O CPS é o informado pelo jogo, incluindo buffs; não é cálculo de ganho marginal nem
 garantia do fluxo líquido para o saldo (por exemplo, wrinklers). Valores são exportados
-numericamente, sem `Beautify`; a apresentação usa separador de milhares `,`, decimal `.`
-e notação científica para números grandes. A precisão original é a do JavaScript.
+numericamente, sem `Beautify`. A precisão original do JSON/JavaScript e do cálculo Python
+é preservada; nenhuma string de apresentação volta para o cálculo ou a ordenação.
+
+### Formatação no terminal
+
+`formatting.format_number` usa três casas decimais e vírgula decimal: `1,324 B`,
+`140,875 M`, `17,615 M`. Os sufixos seguem a escala curta:
+K (10³), M (10⁶), B (10⁹), T (10¹²), Qa (10¹⁵), Qi (10¹⁸), Sx (10²¹),
+Sp (10²⁴), Oc (10²⁷), No (10³⁰), Dc (10³³). Notação científica é fallback para valores
+além desses sufixos ou menores que 0,001, para não exibir um valor positivo como zero.
+Arredondamentos na fronteira promovem o sufixo (por exemplo, `999,9996 K` vira `1,000 M`).
+
+A eficiência é mostrada em segundos com três casas (`4.618,418`) e também como duração
+(`1h 16m 58s`), arredondada ao segundo mais próximo, com meio segundo arredondado para cima.
+Tempos maiores podem incluir dias. Valores extremos em segundos usam formatação compacta.
+A coluna **Status** mostra **COMPRÁVEL** quando saldo >= próximo preço, inclusive na
+igualdade; caso contrário, **FALTA SALDO**. Esse status não muda a ordenação.
+
+### Verificações antes de recomendar
+
+- Preço da próxima construção positivo e campos numéricos finitos.
+- CPS/unidade positivo para cada item ranqueado (CPS zero é válido no JSON, mas não entra).
+- Para quantidade > 0, CPS total aproximadamente igual a quantidade × CPS/unidade,
+  com tolerância relativa 1e-9 e absoluta 1e-12 para diferenças de ponto flutuante.
+- Eficiência coerente com preço / CPS por unidade (tolerância relativa 1e-12), sem
+  arredondamento prévio, e valores do ranking correspondentes aos do snapshot.
+- Todas as construções elegíveis presentes uma vez e índices em ordem crescente.
+- Leitura recente e sem erro. Um snapshot válido em cache não libera a recomendação
+  enquanto a leitura atual estiver com erro.
+
+Falhas importantes mostram **AVISO: Ranking suspenso**, sem destacar uma melhor compra.
+O leitor continua tentando; a próxima exportação recente e consistente recupera o ranking.
+Overflow/underflow da eficiência gera aviso, em vez de ocultar um candidato silenciosamente.
 
 ## Falhas esperadas
 
@@ -132,7 +208,8 @@ e notação científica para números grandes. A precisão original é a do Java
   Isso detecta falta de atualização, não prova que o processo do jogo foi fechado.
 - **Jogo fechado, pausado ou limitado em segundo plano:** a exportação pode parar/atrasar.
   Ajuste `--stale-after` se necessário; ao retomar, a próxima leitura válida recupera a exibição.
-- **Versão/protocolo incompatível:** o leitor rejeita os dados; o mod recusa versões diferentes de 2.053.
+- **Versão/protocolo incompatível:** o leitor rejeita os dados; aceita protocolos 1 (sem ranking)
+  e 2 (com ranking). O mod recusa versões do jogo diferentes de 2.053.
 - **Ascensão:** os dados da loja podem ficar desatualizados; o terminal sinaliza esse estado.
 
 A ponte usa escrita síncrona e não atômica. Mantemos baixa frequência e um único arquivo;
@@ -156,11 +233,15 @@ Após autorização e instalação, a validação real deve confirmar:
 2. Atualização automática do saldo, CPS e loja no terminal, sem entrada manual.
 3. Aviso de dados antigos após fechar o jogo e recuperação após reabrir.
 
-**Integração real validada em 30/09/2026:** cinco exportações sucessivas a aproximadamente
+**Integração real do protocolo 1 validada em 30/09/2026:** cinco exportações sucessivas a aproximadamente
 cada dois segundos, leitura única com código 0 e quatro atualizações no leitor contínuo
 sem avisos. Foram recebidos 20 tipos de construção e 13 upgrades. Veja o
 [registro da integração](docs/INTEGRATION.md). A comparação visual com a tela e o ciclo
 de fechar/reabrir o jogo não foram exercitados nesse teste.
+
+**Protocolo 2 e ranking validados em 01/10/2026:** três exportações recentes e sucessivas,
+com CPS por unidade, CPS total e desbloqueio nos 20 tipos de construção; 10 elegíveis no
+ranking. O leitor `--once` exibiu o ranking sem o aviso de mod antigo e terminou com código 0.
 
 Referências: [documentação oficial de mods](https://orteil.dashnet.org/cookieclickerworkshop.html)
 e código local da versão 2.053 (`src/main.js`, `preload.js`, `start.js`, comando `log to file`).

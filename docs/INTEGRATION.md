@@ -53,3 +53,36 @@ continuou atualizando o arquivo de exportação pelo mod previamente autorizado.
   arquivo ausente e escrita parcial já têm cobertura nos testes automatizados do leitor.
 
 Não reinstalar ou atualizar os arquivos já presentes sem nova autorização específica.
+
+## Atualização para protocolo 2 — 01/10/2026
+
+O usuário autorizou explicitamente substituir somente `info.txt` e `main.js` do mod
+instalado. Ambos foram copiados da versão 2 no projeto e conferidos por SHA-256:
+
+| Arquivo do mod | SHA-256 instalado |
+| --- | --- |
+| `info.txt` | `D0DBC4895CF1FB46D43BDBC2C42B4BA839C14B5A7D1D017A377FD45340E700A9` |
+| `main.js` | `F4F7269B634013CEF74F51984623B729FE3743E0EB59F961D553B28932E26396` |
+
+O jogo estava fechado e foi aberto para carregar a atualização. Nenhum arquivo original
+foi editado. `start.js`, `preload.js`, `src/main.js` e `src/index.html` permaneceram com
+os mesmos hashes antes e depois. O JSON de saída foi gerado pelo próprio jogo; não foi
+reescrito manualmente pelo teste.
+
+Validação real:
+
+- Três snapshots recentes de `schema_version: 2`, timestamps `1790883667391`,
+  `1790883669397` e `1790883671397`; intervalos de 2.006 e 2.000 milissegundos.
+- `current_cps_per_unit`, `current_total_cps` e `unlocked` presentes e aceitos pelo
+  validador Python nos 20 tipos de construção.
+- Conferência numérica de `current_total_cps ≈ amount × current_cps_per_unit`
+  em todos os tipos, incluindo os não possuídos.
+- 10 construções elegíveis, ordenadas pelo índice preço/CPS por unidade.
+- Melhor na amostra: Torre de bruxos, preço 1.535.289.161, CPS/unidade
+  332.427,5021335999 e índice 4.618,418004365294 segundos.
+- `py -3 -m cookie_clicker_optimizer --once` retornou código 0 e exibiu o ranking
+  sem o aviso de protocolo antigo.
+
+O jogo permaneceu aberto. Não foram efetuadas compras, cliques no cookie ou alterações
+de produção. A comparação visual campo a campo do tooltip não faz parte deste teste;
+a fórmula foi verificada no código local conforme `CPS_PER_UNIT.md`.

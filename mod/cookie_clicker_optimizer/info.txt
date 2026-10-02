@@ -3,9 +3,9 @@
   "ID": "cookie clicker optimizer",
   "Author": "Cookie Clicker Optimizer",
   "Description": "Exports game data for the external Python reader. Does not buy or modify production.",
-  "ModVersion": 1,
+  "ModVersion": 3,
   "GameVersion": 2.053,
-  "Date": "28/09/2026",
+  "Date": "01/10/2026",
   "Dependencies": [],
   "Disabled": 1,
   "AllowSteamAchievs": 1

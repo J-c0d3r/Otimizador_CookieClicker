@@ -65,6 +65,31 @@ class ReaderTests(unittest.TestCase):
         self.write()
         self.assertTrue(self.reader.read(now=120).stale)
 
+    def test_inconsistent_v2_suspends_ranking_then_recovers(self):
+        from test_optimizer import snapshot as v2_snapshot
+        data = v2_snapshot()
+        self.write(data)
+        self.reader.read(now=100)
+        data["buildings"][0]["current_total_cps"] *= 2
+        self.write(data)
+        result = self.reader.read(now=101)
+        self.assertIn("CPS total inconsistente", result.error)
+        output = render(result, self.path)
+        self.assertIn("Ranking suspenso", output)
+        self.assertNotIn("MAIS EFICIENTE AGORA", output)
+        self.write(v2_snapshot())
+        result = self.reader.read(now=102)
+        self.assertIsNone(result.error)
+        self.assertIn("MAIS EFICIENTE AGORA", render(result, self.path))
+
+    def test_freshness_limit_and_future_timestamp_suspend_v2_ranking(self):
+        from test_optimizer import snapshot as v2_snapshot
+        self.write(v2_snapshot())
+        for now in (110.001, 90):
+            result = self.reader.read(now=now)
+            self.assertIn("Ranking suspenso", render(result, self.path))
+        self.assertFalse(self.reader.read(now=110).stale)
+
     def test_future_timestamp_is_not_fresh(self):
         self.write()
         result = self.reader.read(now=90)
@@ -81,7 +106,7 @@ class ReaderTests(unittest.TestCase):
         self.write()
         self.reader.read(now=100)
         invalid = snapshot()
-        invalid["schema_version"] = 2
+        invalid["schema_version"] = 99
         self.write(invalid)
         result = self.reader.read(now=101)
         self.assertIn("incompatíveis", result.error)
@@ -127,6 +152,10 @@ class ContractTests(unittest.TestCase):
         data = validate_snapshot(json.loads(output))
         self.assertEqual(data["buildings"][0]["next_price"], 17)
         self.assertEqual(data["upgrades"][0]["price"], 456)
+        self.assertEqual(data["schema_version"], 2)
+        self.assertEqual(data["buildings"][0]["current_cps_per_unit"], 4)
+        self.assertEqual(data["buildings"][0]["current_total_cps"], 12)
+        self.assertTrue(data["buildings"][0]["unlocked"])
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--file", type=Path, help="arquivo JSON exportado (extensão .txt)")
     source.add_argument("--game-dir", type=Path, help="pasta de instalação Cookie Clicker")
-    parser.add_argument("--interval", type=positive_seconds, default=2, help="intervalo em segundos (2)")
+    parser.add_argument("--interval", type=positive_seconds, default=1, help="intervalo em segundos (1)")
     parser.add_argument("--stale-after", type=positive_seconds, default=10, help="limite de idade em segundos (10)")
     parser.add_argument("--once", action="store_true", help="ler uma vez e encerrar; código 1 se ausente/inválido/antigo")
     parser.add_argument("--no-clear", action="store_true", help="preservar histórico de saída")
