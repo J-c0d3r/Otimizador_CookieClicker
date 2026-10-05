@@ -12,6 +12,25 @@ Não implementar ΔCPS, ranking de upgrades, Cookie Monster, GUI, OCR, lotes ou 
 A coleta/exibição de upgrades já existente permanece apenas informativa.
 Python deve usar apenas a biblioteca padrão. Manter coleta, leitura, validação e apresentação separadas.
 
+## Análise estratégica de uma compra (etapa atual)
+
+- Comparar esperar com comprar uma única construção comprável agora e então esperar
+  pelo primeiro item do ranking original. Não alterar a ordem desse ranking.
+- Implementação separada em `strategy.py`; simulação exclusivamente em memória no Python.
+- Usar `snapshot['cps']` como CPS global atual, não o `current_total_cps` de uma construção.
+- Esperar: `(target_price - cookies) / cps` quando o alvo ainda não é comprável.
+- Compra: saldo = cookies - preço; CPS = cps + current_cps_per_unit;
+  tempo = max(0, target_price - saldo) / CPS. Manter o preço atual do alvo.
+- Candidatos: todas as construções desbloqueadas e compráveis, uma unidade cada.
+  Um candidato com CPS/unidade zero pode ser listado, mas não oferece ganho.
+- Ordenar cenários pelo tempo numérico sem arredondar. Empate exato prioriza esperar;
+  entre compras empatadas, usar ID. Calcular economia em relação a esperar.
+- Alvo já comprável: informar sem propor compra intermediária. CPS global zero, dados
+  antigos/em cache/inconsistentes, ascensão ou cálculo não finito: não recomendar caminho.
+- Mostrar a limitação: aproxima ganho por current_cps_per_unit, sem ΔCPS real, upgrades,
+  mudanças de buffs, sequências de compras ou efeitos da compra sobre outros tipos.
+- Reutilizar protocolo 2; esta análise não exige atualização do mod instalado.
+
 ## Produção e elegibilidade (verificadas na versão 2.053)
 
 - O tooltip usa `(storedTotalCps / amount) * Game.globalCpsMult` por unidade.
@@ -56,6 +75,7 @@ Python deve usar apenas a biblioteca padrão. Manter coleta, leitura, validaçã
 - `cookie_clicker_optimizer/`: leitor Python, descoberta de instalação e terminal.
 - `cookie_clicker_optimizer/optimizer.py`: cálculo puro e ordenação, separados da apresentação.
 - `cookie_clicker_optimizer/formatting.py`: números compactos e duração humana apenas para exibição.
+- `cookie_clicker_optimizer/strategy.py`: comparação pura de caminhos até o alvo.
 - `tests/`: testes de falhas de leitura e mod em ambiente JavaScript simulado.
 - `py -3 -m unittest discover -s tests -v`
 - `node tests/test_mod.cjs` (Node é ferramenta opcional de desenvolvimento).

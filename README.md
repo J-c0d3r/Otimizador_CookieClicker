@@ -9,6 +9,8 @@ Game → mod JavaScript → ponte nativa de arquivo → JSON → leitor Python
 ```
 
 O ranking usa a produção atual de uma unidade e destaca a construção mais eficiente.
+Uma análise adicional compara esperar pelo alvo com comprar uma construção agora e
+então juntar para esse mesmo alvo, usando apenas os dados já exportados.
 Não calcula ΔCPS nem ranqueia upgrades. Não usa Cookie Monster, OCR, interface gráfica,
 compra automática ou comparação de lotes. Nenhum arquivo original do jogo precisa ser editado.
 
@@ -33,6 +35,7 @@ cookie_clicker_optimizer/
     schema.py                      validação dos dados
     reader.py                      leitura, cache e detecção de dados antigos
     optimizer.py                   cálculo puro de eficiência e ordenação
+    strategy.py                    esperar versus uma compra intermediária hipotética
     formatting.py                  números compactos e tempo humano
     display.py                     tabelas no terminal
 tests/                             testes em arquivos temporários e jogo simulado
@@ -197,6 +200,61 @@ igualdade; caso contrário, **FALTA SALDO**. Esse status não muda a ordenação
 Falhas importantes mostram **AVISO: Ranking suspenso**, sem destacar uma melhor compra.
 O leitor continua tentando; a próxima exportação recente e consistente recupera o ranking.
 Overflow/underflow da eficiência gera aviso, em vez de ocultar um candidato silenciosamente.
+
+## Esperar ou comprar antes do alvo
+
+`strategy.analyze_strategy` usa o primeiro item do ranking de eficiência como alvo,
+independentemente de seu preço caber no saldo. Não altera a ordem desse ranking.
+Esta funcionalidade funciona com o protocolo 2 existente e não requer mudar o mod.
+
+Se o alvo já for comprável, o terminal informa isso e não propõe compras intermediárias.
+Caso contrário, compara os seguintes cenários, cada um partindo do mesmo snapshot:
+
+```text
+Esperar:
+    wait_time = (target_price - cookies) / cps
+
+Comprar uma unidade intermediária agora:
+    simulated_balance = cookies - candidate_price
+    simulated_cps = cps + candidate_current_cps_per_unit
+    time_after_purchase = max(0, target_price - simulated_balance) / simulated_cps
+```
+
+`cps` é o campo GLOBAL do JSON (`Game.cookiesPs`). Não é o campo `current_total_cps`
+de um tipo de construção e não é reconstruído somando os tipos.
+
+Somente construções desbloqueadas que podem ser pagas com o saldo atual entram como
+intermediárias. Cada cenário contém uma única compra hipotética, seguida de espera.
+Mesmo uma construção com CPS por unidade zero pode aparecer como intermediária,
+sem ganho de produção; não entra no ranking de eficiência.
+
+A tabela **Caminho até o alvo** mostra os cenários ordenados pelo tempo exato, com duração
+humana e segundos. Destaca o melhor caminho e a economia de tempo em relação a esperar.
+Em empate exato, prioriza esperar; se só as compras empatam, usa o ID e sinaliza o empate.
+Arredondamentos na exibição não causam empates no cálculo. A análise é refeita a cada leitura.
+
+Exemplo de teste, com alvo de 1.000 cookies, saldo 200 e CPS global 10:
+
+| Cenário | Tempo até o alvo |
+| --- | ---: |
+| Comprar Banco primeiro (preço 100, CPS/unidade 5) | 1m 0s |
+| Esperar | 1m 20s |
+
+Nesse exemplo, o saldo simulado fica 100, o CPS simulado fica 15 e a economia é 20 segundos.
+
+**Limitação explícita no terminal:** `current_cps_per_unit` aproxima o ganho de CPS.
+Ainda não há ΔCPS real, upgrades, sequências de compras, mudanças de buffs ou efeitos
+indiretos da compra. Preço do alvo e produção são mantidos constantes durante cada
+estimativa. Trata-se de tempo estimado até acumular o preço do alvo, não de retorno
+financeiro ou de uma estratégia ótima de longo prazo.
+
+Dados antigos, leitura inválida, inconsistências, CPS global zero, ascensão ou resultados
+fora do intervalo numérico suspendem a análise com aviso. Nenhuma compra é executada;
+o módulo não altera o jogo, o save, o snapshot nem o ranking recebido.
+
+Os testes em `tests/test_strategy.py` cobrem esperar, comprar antes, múltiplos candidatos,
+alvo já comprável, falta de intermediárias, CPS zero, empates e mudanças após uma nova
+leitura, além de filtros, precisão, dados inválidos e ausência de mutações.
 
 ## Falhas esperadas
 

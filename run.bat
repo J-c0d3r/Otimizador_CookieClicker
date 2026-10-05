@@ -1,0 +1,1 @@
+py -3 -m cookie_clicker_optimizer
